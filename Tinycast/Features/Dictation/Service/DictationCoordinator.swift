@@ -27,7 +27,7 @@ final class DictationCoordinator {
     @ObservationIgnored private var liveOffset = 0
     @ObservationIgnored private var liveText = ""
     @ObservationIgnored private var liveDeliveryFailed = false
-    @ObservationIgnored private var sonioxStream: SonioxStream?
+    @ObservationIgnored private var stream: (any DictationStream)?
     @ObservationIgnored private var stopTask: Task<Void, Never>?
     @ObservationIgnored private var cueTask: Task<Void, Never>?
     @ObservationIgnored private var pendingStartCue: UUID?
@@ -35,6 +35,7 @@ final class DictationCoordinator {
     @ObservationIgnored private var target: InjectionTarget?
     /// Set for a Dictate & Translate session: speech is previewed, collected and never pasted raw.
     @ObservationIgnored private var translation: DictationTranslationRequest?
+    /// Streamed words held back for the end: a translation's source, or text that is not pasted live.
     @ObservationIgnored private var spokenText = ""
     /// The field a mic button is dictating into; nil for a shortcut's session.
     private(set) var field: DictationField?
@@ -294,8 +295,8 @@ final class DictationCoordinator {
             guard token == current else { return }
             let tail = liveOffset < samples.count ? Array(samples[liveOffset...]) : []
             let destination = field == nil ? settings.dictationDestination : .paste
-            let stream = sonioxStream
-            sonioxStream = nil
+            let stream = self.stream
+            self.stream = nil
             if stream == nil, tail.count < 1_600 {
                 if liveText.isEmpty {
                     reset(cancelTranscription: false)
@@ -306,16 +307,16 @@ final class DictationCoordinator {
                 return
             }
             do {
-                let transcript =
+                let remainder =
                     if let stream {
                         try await stream.finish(with: samples)
                     } else {
                         try await models.transcribe(tail, model: model, language: language)
                     }
                 guard token == current else { return }
+                let transcript = spokenText + remainder
                 if let translation {
-                    try await translateAndDeliver(
-                        translation, transcript: spokenText + transcript, token: current)
+                    try await translateAndDeliver(translation, transcript: transcript, token: current)
                     return
                 }
                 if stream != nil, !liveText.isEmpty { await injector.drain() }
@@ -427,6 +428,9 @@ final class DictationCoordinator {
     private func startLiveInsertion(token current: UUID) {
         if translation != nil { return startSonioxStream(token: current) }
         if SonioxTranscriber.isEnabled, insertionPastes { return startSonioxStream(token: current) }
+        if !SonioxTranscriber.isEnabled, settings.dictationModel.streams {
+            return startTinyASRStream(token: current)
+        }
         guard insertionPastes, settings.dictationLiveInsertion else { return }
         liveTask = Task { [weak self] in
             guard let self else { return }
@@ -469,7 +473,34 @@ final class DictationCoordinator {
             showMessage(error.localizedDescription, .danger)
             return
         }
-        sonioxStream = stream
+        feed(stream, token: current)
+    }
+
+    /// The panel previews every word; only a pasting session with live insertion on types as it goes.
+    private func startTinyASRStream(token current: UUID) {
+        let pastesLive = insertionPastes && settings.dictationLiveInsertion
+        feed(
+            TinyASRStream(
+                models: models, model: settings.dictationModel,
+                language: settings.dictationStreamingLanguage,
+                onWords: { [weak self] words in
+                    guard let self, token == current else { return }
+                    if pastesLive { deliverStreamed(words, token: current) } else { spokenText += words }
+                },
+                onPreview: { [weak self] final, tentative in
+                    guard let self, token == current else { return }
+                    panel.state.appendPreview(final: final, tentative: tentative)
+                },
+                onFailure: { [weak self] error in
+                    guard let self, token == current else { return }
+                    cancel()
+                    showMessage(error.localizedDescription, .danger)
+                }),
+            token: current)
+    }
+
+    private func feed(_ stream: any DictationStream, token current: UUID) {
+        self.stream = stream
         liveTask = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(200))
@@ -575,8 +606,8 @@ final class DictationCoordinator {
         if cancelTranscription { transcriptionTask?.cancel() }
         liveTask?.cancel()
         liveTask = nil
-        sonioxStream?.cancel()
-        sonioxStream = nil
+        stream?.cancel()
+        stream = nil
         liveOffset = 0
         liveText = ""
         liveDeliveryFailed = false

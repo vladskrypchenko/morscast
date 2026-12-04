@@ -3,9 +3,22 @@
 Tinycast is licensed under the GNU Affero General Public License v3 — see [LICENSE](LICENSE). It
 also redistributes the third-party material recorded below, under the terms stated for each.
 
+## tinyasr — `Tinycast/Features/Dictation/Helper/TinyASR`
+
+The dictation helper statically links tinyasr (github.com/dkaraush), licensed under the GNU General
+Public License v3.0 or later, which is compatible with Tinycast's AGPL-3.0. Its full licence travels
+next to the library as `LICENSE`. The TinyASR model packs are downloaded on request from the same
+repository, not bundled; they were trained primarily on YODAS v3 (ESPnet, CC BY 3.0), and voice
+activity detection uses Silero VAD (MIT). The Uzbek model was trained with kotib.ai.
+
+- https://github.com/dkaraush/tinyasr
+- https://huggingface.co/datasets/espnet/yodas3
+- https://github.com/snakers4/silero-vad
+
 ## Dictation model resources
 
-Tinycast's dictation code uses Apple's frameworks only. No speech model is bundled with the app.
+Apart from tinyasr above, Tinycast's dictation code uses Apple's frameworks only. No speech model is
+bundled with the app.
 Optional downloads use Moondream's Parakeet Ultra and Redux, derived from NVIDIA Parakeet
 (CC BY 4.0), and Qwen3-ASR (Apache 2.0).
 Parakeet Core ML conversions are provided by FluidInference; Qwen conversions by UniMocha.

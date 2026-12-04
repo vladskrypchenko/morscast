@@ -93,12 +93,84 @@ struct DictationTest {
                 else {
                     fatalError("Parakeet download and inference disagree")
                 }
-            } else if !model.isQwen {
+            } else if model.family == .parakeet {
                 fatalError("Missing Parakeet decoding configuration")
             }
+            guard model.streams == (model.family == .tinyASR),
+                model.streams == !model.archives.isEmpty,
+                model.streams == !model.languageCodes.isEmpty
+            else {
+                fatalError("Only TinyASR packs stream, and each names its languages and archives")
+            }
+            if model.streams {
+                guard model.revision == DictationModel.tinyASRRevision,
+                    model.components == ["model.tzf", "silero_vad.onnx"],
+                    Set(model.archives.map(\.file)) == model.components,
+                    model.archives.allSatisfy({
+                        $0.size > 0 && $0.sha256.count == 64 && $0.source.hasSuffix(".gz")
+                            && $0.source.hasSuffix("/" + $0.packedName)
+                    }),
+                    model.folderName == model.rawValue, model.approximateInstalledMegabytes > 30
+                else {
+                    fatalError("TinyASR download metadata is incomplete")
+                }
+            }
         }
+        check(DictationModel.tinyEnRuUk.languageCodes.joined(separator: ","), "en,ru,uk")
+        guard DictationModel.isStreamingLanguage("ru"), DictationModel.isStreamingLanguage("zh-Hans"),
+            !DictationModel.isStreamingLanguage("Russian"), !DictationModel.isStreamingLanguage("")
+        else {
+            fatalError("Streaming language validation accepts the wrong codes")
+        }
+        check(DictationModel.languageName("ar-EG", locale: locale) ?? "", "Arabic (Egypt)")
+        testStreamUpdates(check: check)
         testTranslation(check: check)
         print("Dictation text formatting passed")
+    }
+
+    private static func testStreamUpdates(check: (String, String) -> Void) {
+        func parse(_ json: String) -> DictationStreamUpdate {
+            guard let update = try? DictationStreamUpdate.parse(Data(json.utf8)) else {
+                fatalError("Stream events failed to parse: \(json)")
+            }
+            return update
+        }
+        let word = { (text: String) in #"{"text":"\#(text)","start":0.1,"end":0.2}"# }
+        let pause = parse(
+            #"[{"type":"commit","words":[\#(word("Привет,")),\#(word("это"))]},"#
+                + #"{"type":"partial","open":[\#(word("Сегодня"))],"tail":[\#(word("хорошая..."))]},"#
+                + #"{"type":"eou","at":3.1,"p":0.93},{"type":"language","lang":"ru"}]"#)
+        check(pause.committed, "Привет, это")
+        check(pause.tentative, "Сегодня хорошая...")
+        let twoSentences = parse(
+            #"[{"type":"partial","open":[\#(word("stale"))],"tail":[]},"#
+                + #"{"type":"commit","words":[\#(word("One."))]},{"type":"commit","words":[\#(word("Two."))]}]"#)
+        check(twoSentences.committed, "One. Two.")
+        check(twoSentences.tentative, "")
+        check(parse("[]").committed, "")
+        let joined = try? DictationStreamUpdate.fileText(
+            Data(#"[{"text":"你","start":0,"end":0},{"text":"好","start":0,"end":0,"join":true},"#.utf8)
+                + Data(#"{"text":"ok","start":0,"end":0}]"#.utf8))
+        check(joined ?? "", "你好 ok")
+        guard (try? DictationStreamUpdate.parse(Data("{".utf8))) == nil else {
+            fatalError("Malformed events must fail")
+        }
+
+        let gzip = Data(
+            [
+                0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x03, 0xcb, 0x48, 0xcd, 0xc9, 0xc9, 0x57,
+                0x28, 0xc9, 0xcc, 0xab, 0x4c, 0x2c, 0x2e, 0x02, 0x00, 0x29, 0x8f, 0x29, 0xf4, 0x0d, 0x00,
+                0x00, 0x00
+            ] as [UInt8])
+        check((try? DictationGzip.decompress(gzip)).flatMap { String(bytes: $0, encoding: .utf8) } ?? "", "hello tinyasr")
+        var truncated = gzip
+        truncated[truncated.count - 4] = 0x0c
+        guard (try? DictationGzip.decompress(truncated)) == nil,
+            (try? DictationGzip.decompress(Data([0x1f, 0x8b]))) == nil,
+            (try? DictationGzip.decompress(Data("plain text, not gzip".utf8))) == nil
+        else {
+            fatalError("A damaged gzip file must not unpack")
+        }
     }
 
     private static func testTranslation(check: (String, String) -> Void) {

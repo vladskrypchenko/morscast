@@ -392,6 +392,11 @@ final class AppSettings {
         didSet { defaults.set(dictationLanguage, forKey: Key.dictationLanguage.rawValue) }
     }
 
+    /// A TinyASR language code such as `ru`; nil lets the model try every language its file names.
+    var dictationStreamingLanguage: String? {
+        didSet { defaults.set(dictationStreamingLanguage, forKey: Key.dictationStreamingLanguage.rawValue) }
+    }
+
     /// Off by default: it sends every dictation to an AI provider before anything is pasted.
     var dictationTranslationEnabled: Bool {
         didSet {
@@ -860,6 +865,9 @@ final class AppSettings {
         dictationLanguage =
             defaults.string(forKey: Key.dictationLanguage.rawValue)
             .flatMap(DictationLanguage.init(rawValue:))?.rawValue
+        dictationStreamingLanguage =
+            defaults.string(forKey: Key.dictationStreamingLanguage.rawValue)
+            .flatMap { DictationModel.isStreamingLanguage($0) ? $0 : nil }
         dictationTranslationEnabled = defaults.bool(forKey: Key.dictationTranslationEnabled.rawValue)
         dictationTranslationModel =
             defaults.string(forKey: Key.dictationTranslationModel.rawValue)

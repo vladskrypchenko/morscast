@@ -21,6 +21,8 @@ struct DictationFieldTest {
         try await testCancelDuringStartCue()
         try await testBluetoothStartCue()
         try await testTranslationIssue()
+        try await testTinyASRStream(pastesLive: true)
+        try await testTinyASRStream(pastesLive: false)
         print("ALL PASSED")
     }
 
@@ -321,6 +323,32 @@ struct DictationFieldTest {
         expect(untranslated.messages.isEmpty, "Without a translator the shortcut does nothing")
     }
 
+    private static func testTinyASRStream(pastesLive: Bool) async throws {
+        let fixture = Fixture()
+        fixture.settings.dictationModel = .tinyEnRuUk
+        fixture.settings.dictationStreamingLanguage = "ru"
+        fixture.settings.dictationLiveInsertion = pastesLive
+        fixture.models.streamUpdates = [DictationStreamUpdate(committed: "Привет.", tentative: "Пока")]
+        fixture.models.streamRest = "Пока."
+        let editor = ComposerTextView()
+        try await fixture.start(into: editor)
+        fixture.capture.snapshotSamples = [Float](repeating: 0, count: 3_200)
+        try await wait { !fixture.panel.state.preview.isEmpty }
+        expect(fixture.models.streamLanguage == "ru", "The live session gets the pack's chosen language")
+        expect(fixture.panel.state.preview == "Привет.| Пока", "The panel previews final words and the guess")
+        if pastesLive {
+            try await wait { editor.string == "Привет." }
+        } else {
+            try await Task.sleep(for: .milliseconds(300))
+            expect(editor.string.isEmpty, "Without live insertion, streamed words wait for the end")
+        }
+        fixture.coordinator.toggle(into: editor)
+        try await wait { fixture.coordinator.field == nil }
+        expect(editor.string == "Привет. Пока.", "Finishing pastes what the stream had not yet delivered")
+        expect(fixture.models.openStreams == 0, "The live session is finished, not left holding the helper")
+        expect(fixture.messages.isEmpty, "A finished live session reports nothing")
+    }
+
     @MainActor
     private final class StubTranslator: DictationTranslating {
         let problem: String?
@@ -432,6 +460,7 @@ final class AppSettings {
     var dictationModel = DictationModel.redux
     var dictationMicrophone: String?
     var dictationLanguage: String?
+    var dictationStreamingLanguage: String?
     var dictationDestination = DictationDestination.copy
     var dictationAdaptsCapitalization = true
     var dictationLiveInsertion = false
@@ -489,6 +518,28 @@ final class DictationModelStore {
         return try await withCheckedThrowingContinuation { pending = $0 }
     }
 
+    var streamUpdates: [DictationStreamUpdate] = []
+    var streamRest = ""
+    var streamLanguage: String?
+    var openStreams = 0
+
+    func beginStream(model: DictationModel, language: String?) async throws -> UUID {
+        openStreams += 1
+        streamLanguage = language
+        return UUID()
+    }
+
+    func pushStream(_ id: UUID, samples: [Float]) async throws -> DictationStreamUpdate {
+        streamUpdates.isEmpty ? DictationStreamUpdate() : streamUpdates.removeFirst()
+    }
+
+    func finishStream(_ id: UUID) async throws -> String {
+        openStreams -= 1
+        return streamRest
+    }
+
+    func cancelStream(_ id: UUID) { openStreams -= 1 }
+
     func finish(_ text: String) {
         let continuation = pending
         pending = nil
@@ -503,7 +554,11 @@ final class DictationPanelController {
     final class State {
         var phase = Phase.listening
         var levels: [Float] = []
-        func appendPreview(final: String, tentative: String) {}
+        var preview = ""
+        func appendPreview(final: String, tentative: String) {
+            guard !final.isEmpty || !tentative.isEmpty else { return }
+            preview = final + "|" + tentative
+        }
         func showTranslation(_ text: String) { translation = text }
         var translation = ""
     }

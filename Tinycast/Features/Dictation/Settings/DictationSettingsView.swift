@@ -87,7 +87,12 @@ struct DictationSettingsView: View {
                 Section {
                     Picker(selection: choiceBinding) {
                         Section("On This Mac") {
-                            ForEach(DictationModel.allCases) { model in
+                            ForEach(DictationModel.allCases.filter { !$0.streams }) { model in
+                                Text(model.title).tag(Choice.local(model))
+                            }
+                        }
+                        Section("Live on This Mac") {
+                            ForEach(DictationModel.allCases.filter(\.streams)) { model in
                                 Text(model.title).tag(Choice.local(model))
                             }
                         }
@@ -124,6 +129,19 @@ struct DictationSettingsView: View {
                                         "dictation-model-installed", defaultValue: "Installed")
                                     : "Not installed")
                             Text(modelDescription)
+                        }
+                    }
+                    if !usesSoniox, settings.dictationModel.streams, installed {
+                        Picker(selection: streamingLanguageBinding) {
+                            Text(LocalizedStringResource("dictation-language-auto", defaultValue: "Auto"))
+                                .tag("")
+                            Divider()
+                            ForEach(streamingLanguages, id: \.code) { language in
+                                Text(language.name).tag(language.code)
+                            }
+                        } label: {
+                            SettingsRowTitle(.dictationModel, "Language")
+                            Text("Auto tries each language, which takes longer.")
                         }
                     }
                     if usesSoniox || (settings.dictationModel.isQwen && installed) {
@@ -266,6 +284,22 @@ struct DictationSettingsView: View {
             set: {
                 settings.dictationLanguage = $0.isEmpty ? nil : $0
             })
+    }
+
+    private var streamingLanguages: [(code: String, name: String)] {
+        settings.dictationModel.languageCodes.compactMap { code in
+            DictationModel.languageName(code, locale: .current).map { (code, $0) }
+        }
+    }
+
+    /// A language another pack named reads as Auto here, and stays stored for that pack.
+    private var streamingLanguageBinding: Binding<String> {
+        Binding(
+            get: {
+                let code = settings.dictationStreamingLanguage ?? ""
+                return streamingLanguages.contains { $0.code == code } ? code : ""
+            },
+            set: { settings.dictationStreamingLanguage = $0.isEmpty ? nil : $0 })
     }
 
     private var modelDescription: String {

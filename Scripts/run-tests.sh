@@ -351,7 +351,7 @@ run fallback-test          Tinycast/Features/Launcher/Model/Fallback.swift \
                            Tinycast/Platform/LocalizedResource.swift
 run dictionary-test        Tinycast/Features/Dictionary/Model/DictionaryEntry.swift \
                            Tinycast/Features/Dictionary/Model/DictionaryMarkup.swift
-run dictation-test         Tinycast/Features/Dictation/Model/DictationModel.swift Tinycast/Features/Dictation/Model/DictationIdleRelease.swift Tinycast/Features/Dictation/Model/DictationLanguage.swift Tinycast/Features/Dictation/Model/DictationTextFormatter.swift Tinycast/Features/Dictation/Model/DictationTranslation.swift
+run dictation-test         Tinycast/Features/Dictation/Model/DictationModel.swift Tinycast/Features/Dictation/Model/DictationStreamUpdate.swift Tinycast/Features/Dictation/Model/DictationGzip.swift Tinycast/Features/Dictation/Model/DictationIdleRelease.swift Tinycast/Features/Dictation/Model/DictationLanguage.swift Tinycast/Features/Dictation/Model/DictationTextFormatter.swift Tinycast/Features/Dictation/Model/DictationTranslation.swift
 run dictation-cue-test     Tinycast/Features/Dictation/Service/DictationCueRunner.swift
 run dictation-field-test   Tinycast/Features/Dictation/Model/DictationModel.swift \
                            Tinycast/Features/Dictation/Model/DictationAudioChunks.swift \
@@ -363,6 +363,8 @@ run dictation-field-test   Tinycast/Features/Dictation/Model/DictationModel.swif
                            Tinycast/Features/Dictation/Service/DictationInsertionContext.swift \
                            Tinycast/Features/Dictation/Service/SonioxStream.swift \
                            Tinycast/Features/Dictation/Service/SonioxTranscriber.swift \
+                           Tinycast/Features/Dictation/Service/TinyASRStream.swift \
+                           Tinycast/Features/Dictation/Model/DictationStreamUpdate.swift \
                            Tinycast/Features/Dictation/Service/DictationWire.swift \
                            Tinycast/Features/Dictation/Model/DictationLanguage.swift \
                            Tinycast/Platform/KeychainSecretStore.swift \
@@ -388,6 +390,8 @@ run dictation-worker-test  Tinycast/Features/Dictation/Model/DictationModel.swif
                            Tinycast/Features/Dictation/Service/DictationWorker.swift \
                            Tinycast/Features/Dictation/Service/DictationModelStore.swift \
                            Tinycast/Features/Dictation/Service/DictationModelDownloader.swift \
+                           Tinycast/Features/Dictation/Model/DictationGzip.swift \
+                           Tinycast/Features/Dictation/Model/DictationStreamUpdate.swift \
                            Tinycast/Features/Dictation/Service/SonioxTranscriber.swift \
                            Tinycast/Features/Dictation/Model/DictationLanguage.swift \
                            Tinycast/Platform/KeychainSecretStore.swift \

@@ -16,7 +16,8 @@ RAM.**
          src="https://img.shields.io/badge/License-AGPL--3.0-3DA639?style=flat"></a>
 </p>
 
-SwiftUI and AppKit, **zero third-party dependencies**, no Electron and no telemetry. It also **runs
+SwiftUI and AppKit, **no third-party frameworks** (one vendored speech library for on-device live
+dictation), no Electron and no telemetry. It also **runs
 real Raycast extensions**, rendered as native SwiftUI.
 
 MorsCast is based on [Tinycast](https://github.com/abue-ammar/tinycast) by Abue Ammar.
@@ -53,7 +54,8 @@ installs them after you confirm.
 - **Dictionary** — look a word up with the Define Word command, or define whatever you typed from the
   launcher's fallbacks, read from the Mac's own dictionaries.
 - **Dictation** — hold a key and talk: streams to Soniox and types each word as it is recognized,
-  with a live preview in one small capsule. Local on-device models work too.
+  with a live preview in one small capsule. Local on-device models work too, and TinyASR packs
+  (about 35 MB each) stream words live without leaving your Mac.
 - **Clipboard history** — text and images, searchable, pasted back into the app you were using.
 - **Calculator** — do math, unit, live currency and crypto conversions inline, right in the palette.
 - **Quicklinks** — turn a URL, search, file or deeplink into a command, with placeholders for typed

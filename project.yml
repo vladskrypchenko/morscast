@@ -138,8 +138,12 @@ targets:
         CFBundleDisplayName: "$(DICTATION_EXECUTABLE_NAME)"
         LSUIElement: true
     sources:
-      - Tinycast/Features/Dictation/Helper
+      - path: Tinycast/Features/Dictation/Helper
+        # Linked through its module map below, not compiled or copied as a resource.
+        excludes:
+          - TinyASR
       - Tinycast/Features/Dictation/Model/DictationModel.swift
+      - Tinycast/Features/Dictation/Model/DictationStreamUpdate.swift
       - Tinycast/Features/Dictation/Model/DictationAudioChunks.swift
       - Tinycast/Features/Dictation/Model/DictationLanguage.swift
       - Tinycast/Features/Dictation/Service/DictationWire.swift
@@ -152,3 +156,6 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: "$(TINYCAST_BUNDLE_IDENTIFIER).dictation"
         SKIP_INSTALL: YES
         SWIFT_OPTIMIZATION_LEVEL: -O
+        # tinyasr, prebuilt by Scripts/build-tinyasr.sh so the build never needs Rust.
+        SWIFT_INCLUDE_PATHS: "$(SRCROOT)/Tinycast/Features/Dictation/Helper/TinyASR"
+        LIBRARY_SEARCH_PATHS: "$(SRCROOT)/Tinycast/Features/Dictation/Helper/TinyASR"

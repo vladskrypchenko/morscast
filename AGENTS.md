@@ -4,7 +4,7 @@ A native macOS menu-bar launcher: fuzzy app launcher, global and per-app hotkeys
 clipboard history, an inline calculator, a floating note, snippets, quicklinks, window management
 and an emoji picker. It also **runs Raycast extensions** natively, in JavaScriptCore.
 SwiftUI + AppKit, running as an accessory with no Dock icon (`LSUIElement`). Zero third-party
-dependencies.
+dependencies, with one deliberate exception: the dictation helper links tinyasr, vendored prebuilt.
 
 ## Posture: modern-first, always
 
@@ -31,7 +31,8 @@ Prefer current APIs and language features:
   `Tinycast/Migrations/` and is deleted after one stable release ([migrations.md](docs/migrations.md)).
 
 Carbon is a deliberate capability-gap dependency rather than inertia: nothing modern registers a
-system-wide chord, and HIToolbox's TIS APIs remain the public input-source mechanism. Full reasoning in
+system-wide chord, and HIToolbox's TIS APIs remain the public input-source mechanism. tinyasr is the
+other: no Apple API streams small on-device speech models, so only `Tinycast Dictation` links it. Full reasoning in
 [standards.md](docs/standards.md#posture).
 
 ## Where things are
@@ -106,9 +107,10 @@ feature's doc, under its own `## Invariants`.
   lists a command is a separate fact, and `SettingsTab.ownedCommands` is the only place that states it.
 - **Generated files are never hand-edited.** `EmojiData.generated.swift` and
   `Resources/EmojiKeywords/` come from `node Scripts/gen-emoji.js`, `CurrencyData.generated.swift` from `node Scripts/gen-currencies.js`,
-  `CountryZoneData.generated.swift` from `node Scripts/gen-countries.js`, and
-  `Resources/RaycastRuntime.generated.js` from `Scripts/raycast-runtime/build.mjs` — the runtime is
-  committed so building the app never needs Node.
+  `CountryZoneData.generated.swift` from `node Scripts/gen-countries.js`,
+  `Resources/RaycastRuntime.generated.js` from `Scripts/raycast-runtime/build.mjs`, and
+  `Features/Dictation/Helper/TinyASR/` (library, header, licence) from `Scripts/build-tinyasr.sh` —
+  both are committed so building the app never needs Node or Rust.
 - **`DesignSystem/Scrolling/EdgeDissolve.swift` and `ThinScrollbar.swift` are off-limits.** Both are
   tuned by eye against the palette's floating bars, so any edit is a visual regression. Needing to touch
   one to fix a scroll bug means the real fix belongs elsewhere.

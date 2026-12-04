@@ -3,13 +3,15 @@
 Dictation is off by default. A user-selected global shortcut records from the chosen microphone,
 transcribes locally and sends the result through `TextInjector`. Parakeet Ultra (quality) and Redux
 (lightweight) support 25 languages. Qwen3-ASR 0.6B and 1.7B support 30 languages and 22 Chinese dialects.
-No model is bundled. The Settings pane downloads a pinned Core ML conversion on request.
+Twelve TinyASR language packs (about 35 MB each) recognize while the user speaks.
+No model is bundled. The Settings pane downloads a pinned model on request.
 One Model picker chooses between those local models and Soniox, the cloud option. Soniox keeps its
 own `dictationSonioxEnabled` flag and its key in the Keychain; `dictationModel` stays the last local
 choice. With Soniox selected, audio streams to its API, so the local-only rules below do not apply,
 and the idle-release and live-insertion settings are hidden because it has neither.
 
-Recognition uses Apple's Core ML and Accelerate, with no external library. Each model family has
+Parakeet and Qwen run on Apple's Core ML and Accelerate; TinyASR runs tinyasr, the one vendored
+library, on the CPU (see [TinyASR](#tinyasr-live-on-this-mac)). Each model family has
 its own adapter inside the bundled helper; both variants share that family's implementation.
 The same audio-to-text channel feeds the coordinator regardless of which model is selected.
 Parakeet variants declare their joint model, blank token and encoder placement in `DictationModel`, alongside the pinned
@@ -118,6 +120,35 @@ compilation of its 2-bit weights; Ultra's encoder and both variants' decoder/joi
   without disabling contextual spaces; if an app does not expose that context through
   Accessibility, the plain transcript is inserted without guessing.
 
+## TinyASR (live on this Mac)
+
+The Model picker lists the packs under Live on This Mac, one `DictationModel` case each
+(`tinyasr-en-ru-uk` and so on). tinyasr's own commits stream to the panel and the caret, with no
+chunking or overlap of ours.
+
+- **Vendored, prebuilt, helper only.** `Helper/TinyASR` holds `libtinyasr.a` (arm64 and x86_64,
+  stripped), `tinyasr.h` and its GPL licence, written only by `Scripts/build-tinyasr.sh` at the same
+  revision as `DictationModel.tinyASRRevision`; bump both together. Only `Tinycast Dictation` links
+  it, through the `CTinyASR` module map, so the main app never loads it.
+- **Pinned archives, no API.** A pack is `model.tzf` and `silero_vad.onnx`, fetched from
+  raw.githubusercontent.com at that revision. Each gzip's size and SHA-256 live in `DictationModel`
+  and are checked before `DictationGzip` unpacks it in staging, so publication stays atomic and no
+  GitHub API rate limit applies.
+- **Always a live session.** `TinyASRStream` opens one session in the helper (`open`), pushes all
+  audio heard since its last step every 200 ms (`push`, one step at a time, so a slow step never
+  queues) and ends with `finish`. Committed sentences go to `onWords`; they and the open sentence's
+  guess go to the panel preview. With live insertion on and a pasting destination each sentence is
+  pasted as it commits; otherwise the sentences wait in `spokenText` and land once at the end.
+  Pasted text is never revised.
+- **A session owns the helper.** An open session keeps the store's `transcribing` flag, so idle
+  release, removal and another recording wait. Cancellation or a failed step stops the helper
+  rather than leave a step half-written in the pipe; finishing keeps it warm for idle release.
+- **Language.** `dictationStreamingLanguage` holds one of the pack's codes (`ru`, `zh-Hans`). Auto
+  runs every full-context pass in each of the pack's languages and keeps the surest, which costs that
+  many times more and can pick a neighbour such as Ukrainian for Russian. A code from another pack
+  reads as Auto; dialect tags `Locale` cannot name stay out of the picker.
+- **Threads.** The helper gives tinyasr the performance cores, as its header advises, capped at four.
+
 ## Dictate & Translate
 
 A second shortcut, `HotKeyAction.dictationTranslate`, records with the same microphone and capture
@@ -163,9 +194,12 @@ self-contained: its own Settings pane holds every value it needs, so Dictation i
 `dictation-field-test` checks composer switching and teardown, scoped cancellation, delayed insertion and
 the order of sound cues against ducking
 with synthetic capture and real AppKit editors, without recording audio or touching the shared clipboard.
-`dictation-test` checks formatting, model options, channel detection and the translation prompt; `dictation-inference-test` checks score selection,
+`dictation-test` checks formatting, model options and TinyASR pack metadata, stream events, gzip,
+channel detection and the translation prompt; `dictation-inference-test` checks score selection,
 byte BPE, Fourier/mel features, listening bands and audio partitioning without downloading a model. `dictation-worker-test`
-exercises framed IPC, worker reuse/switching, removal, cancellation and broken pipes with a fixture.
+exercises framed IPC, worker reuse/switching, removal, cancellation, broken pipes and a live
+session's open, push, finish and cancel with a fixture. `dictation-field-test` also streams a
+TinyASR session through the coordinator with live insertion on and off.
 An in-process URLProtocol fixture checks byte progress before the first file completes, combined
 progress and atomic installation for both families, including cancellation, stale staging cleanup
 and competing downloads on shared or independent cache roots, without sockets or timed waits.
@@ -173,7 +207,7 @@ and competing downloads on shared or independent cache roots, without sockets or
 before and after fade steps, user volume changes, output switching, failed writes and rapid cancellation,
 without changing the system volume or downloading a model.
 
-Also exercise all four real models, short and long recordings, downloads/removal, initial microphone
+Also exercise all four Core ML models and at least one TinyASR pack, short and long recordings, downloads/removal, initial microphone
 grant and denial, hold/toggle shortcuts, Return/Escape, output destinations, live insertion on and off, surrounding text with
 capitalization adaptation on and off,
 model switching and idle release/reload. Check both processes in Activity Monitor, and validate
@@ -194,5 +228,5 @@ cold disk-cache measurement. The 50 ms memory samples are not a guaranteed absol
 Use the same audio, build configuration and otherwise idle machine for comparisons.
 
 Optional arguments select a helper `.app`, model directory and one model's raw identifier instead of
-all four. This tool is outside the deterministic suite and app targets; it neither downloads models
+every installed model. This tool is outside the deterministic suite and app targets; it neither downloads models
 nor adds bundled resources.

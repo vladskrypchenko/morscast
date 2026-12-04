@@ -113,6 +113,11 @@ enum SettingsFileSchema {
                 guard let language else { return .some(nil) }
                 return DictationLanguage(rawValue: language) == nil ? nil : .some(language)
             }
+        case .dictationStreamingLanguage:
+            return bind(settings, \.dictationStreamingLanguage) { language in
+                guard let language else { return .some(nil) }
+                return DictationModel.isStreamingLanguage(language) ? .some(language) : nil
+            }
         case .dictationTranslationShortcut:
             return shortcuts.binding(
                 for: key, action: .dictationTranslate, name: String(localized: "Dictate & Translate"))

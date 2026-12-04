@@ -65,6 +65,7 @@ enum SettingsFileKey: String, CaseIterable, Sendable {
     case dictationLiveInsertion = "dictation.liveInsertion"
     case dictationIdleRelease = "dictation.releaseAfterMinutes"
     case dictationLanguage = "dictation.language"
+    case dictationStreamingLanguage = "dictation.streamingLanguage"
     case dictationTranslationShortcut = "dictation.translateShortcut"
     case dictationTranslationSpokenLanguage = "dictation.translateFrom"
     case dictationTranslationModel = "dictation.translateModel"

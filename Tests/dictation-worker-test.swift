@@ -95,6 +95,32 @@ struct DictationWorkerTest {
         else {
             fatalError("Model removal retained files or a loaded helper")
         }
+        let session = try await store.beginStream(model: .tinyEnRuUk, language: "ru")
+        guard store.transcribing, store.loadedModel == .tinyEnRuUk else {
+            fatalError("An open live session must hold its helper")
+        }
+        do {
+            _ = try await store.transcribe([0], model: .redux)
+            fatalError("A recording ran beside a live session")
+        } catch DictationWire.Failure.busy {}
+        let update = try await store.pushStream(session, samples: [0, 0, 0])
+        guard update == DictationStreamUpdate(committed: "3", tentative: "guess") else {
+            fatalError("A live step lost its committed words or guess")
+        }
+        guard try await store.finishStream(session) == "end", !store.transcribing,
+            store.loadedModel == .tinyEnRuUk
+        else {
+            fatalError("Finishing a live session must keep the warm helper and free the store")
+        }
+        let abandoned = try await store.beginStream(model: .tinyEnRuUk, language: nil)
+        store.cancelStream(abandoned)
+        guard !store.transcribing, store.loadedModel == nil else {
+            fatalError("Cancelling a live session must stop its helper")
+        }
+        do {
+            _ = try await store.pushStream(abandoned, samples: [0])
+            fatalError("A cancelled live session accepted audio")
+        } catch is CancellationError {}
         await store.stop()
         try await testDownload(root: root.appending(path: "downloads"))
         print("Dictation worker reuse, switching, removal, cancellation and broken pipes passed")
@@ -206,6 +232,22 @@ struct DictationWorkerTest {
 
     private static func fixture() throws {
         while let request = try DictationWire.read(DictationWire.Request.self, from: .standardInput) {
+            switch request.kind {
+            case .transcribe: break
+            case .open:
+                try DictationWire.write(
+                    DictationWire.Response(id: request.id, status: .ready), to: .standardOutput)
+                continue
+            case .push, .finish:
+                _ = try DictationWire.readExactly(request.sampleCount * 4, from: .standardInput)
+                let push = request.kind == .push
+                try DictationWire.write(
+                    DictationWire.Response(
+                        id: request.id, status: push ? .update : .result,
+                        text: push ? "\(request.sampleCount)" : "end", tentative: push ? "guess" : ""),
+                    to: .standardOutput)
+                continue
+            }
             try DictationWire.write(
                 DictationWire.Response(id: request.id, status: .ready), to: .standardOutput)
             if CommandLine.arguments.contains("crash") { exit(1) }

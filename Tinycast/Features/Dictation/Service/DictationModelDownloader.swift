@@ -15,6 +15,7 @@ enum DictationModelDownloader {
     static func download(
         _ model: DictationModel, destination: URL,
         baseURL: URL = URL(string: "https://huggingface.co/")!,
+        archiveBaseURL: URL = URL(string: "https://raw.githubusercontent.com/")!,
         protocolClasses: [AnyClass]? = nil,
         onProgress: @escaping @Sendable (Int64, Int64) -> Void = { _, _ in }
     ) async throws {
@@ -52,9 +53,19 @@ enum DictationModelDownloader {
         let staging = root.appendingPathComponent(".\(UUID().uuidString)")
         try fileManager.createDirectory(at: staging, withIntermediateDirectories: true)
         defer { try? fileManager.removeItem(at: staging) }
-        var files = try await manifest(
-            repository: model.repository, revision: model.revision,
-            components: model.components, baseURL: baseURL, using: session)
+        var files =
+            model.archives.isEmpty
+            ? try await manifest(
+                repository: model.repository, revision: model.revision,
+                components: model.components, baseURL: baseURL, using: session)
+            : model.archives.map { archive in
+                (
+                    File(
+                        path: archive.packedName,
+                        type: "file", size: archive.size, lfs: .init(oid: archive.sha256)),
+                    archiveBaseURL.appending(path: "\(model.repository)/\(model.revision)/\(archive.source)")
+                )
+            }
         if model.isQwen {
             files += try await manifest(
                 repository: "Qwen/Qwen3-ASR-0.6B",
@@ -87,6 +98,13 @@ enum DictationModelDownloader {
             if let checksum = file.lfs?.oid { try verify(target, checksum: checksum) }
             received += file.size
             onProgress(received, total)
+        }
+        for archive in model.archives {
+            try Task.checkCancellation()
+            let packed = staging.appending(path: archive.packedName)
+            try DictationGzip.decompress(Data(contentsOf: packed))
+                .write(to: staging.appending(path: archive.file), options: .atomic)
+            try fileManager.removeItem(at: packed)
         }
         try Task.checkCancellation()
         if fileManager.fileExists(atPath: destination.path) { throw CocoaError(.fileWriteFileExists) }

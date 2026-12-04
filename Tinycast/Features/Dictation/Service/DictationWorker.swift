@@ -100,6 +100,39 @@ final class DictationWorker: Sendable {
         }
     }
 
+    /// One step of a live session: the request, any audio it carries, then exactly one response.
+    func exchange(_ request: DictationWire.Request, samples: [Float] = []) async throws -> DictationWire.Response {
+        try Task.checkCancellation()
+        guard samples.count == request.sampleCount else { throw DictationWire.Failure.unavailable }
+        let deadline = Task.detached(priority: .utility) {
+            do { try await Task.sleep(for: .seconds(60)) } catch { return }
+            self.terminate()
+        }
+        defer { deadline.cancel() }
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                queue.async {
+                    do {
+                        try DictationWire.write(request, to: self.input)
+                        if !samples.isEmpty { try samples.withUnsafeBytes { try self.input.write(contentsOf: $0) } }
+                        guard
+                            let response = try DictationWire.read(DictationWire.Response.self, from: self.output),
+                            response.id == request.id, response.status != .failed
+                        else {
+                            throw DictationWire.Failure.unavailable
+                        }
+                        continuation.resume(returning: response)
+                    } catch {
+                        self.terminate()
+                        continuation.resume(throwing: error)
+                    }
+                }
+            }
+        } onCancel: {
+            self.terminate()
+        }
+    }
+
     func terminate() {
         if process.isRunning { process.terminate() }
     }

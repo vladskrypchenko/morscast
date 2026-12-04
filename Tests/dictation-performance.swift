@@ -36,6 +36,7 @@ struct DictationBenchmark {
                     FileManager.default.fileExists(atPath: directory.appending(path: $0).path)
                 })
             else {
+                if selection == "all" { continue }
                 throw DictationWire.Failure.notInstalled
             }
             let process = Process()

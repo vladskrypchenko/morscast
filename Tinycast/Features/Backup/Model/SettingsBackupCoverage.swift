@@ -83,6 +83,8 @@ enum SettingsBackupCoverage {
         AppSettingsKey.dictationModel.rawValue: "Downloaded models are local to this Mac.",
         AppSettingsKey.dictationLanguage.rawValue:
             "Dictation preferences stay local until backup supports them.",
+        AppSettingsKey.dictationStreamingLanguage.rawValue:
+            "Dictation preferences stay local until backup supports them.",
         AppSettingsKey.dictationMicrophone.rawValue: "Names a microphone attached to this Mac.",
         AppSettingsKey.dictationDestination.rawValue:
             "An import must not change where dictated text is sent.",

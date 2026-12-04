@@ -114,6 +114,7 @@ enum AppSettingsKey: String, CaseIterable {
     case dictationPlaysSounds = "dictationPlaysSounds"
     case dictationIdleRelease = "dictationIdleReleaseMinutes"
     case dictationLanguage = "dictationLanguage"
+    case dictationStreamingLanguage = "dictationStreamingLanguage"
     case dictationTranslationEnabled = "dictationTranslationEnabled"
     case dictationTranslationModel = "dictationTranslationModel"
     case dictationTranslationSpokenLanguage = "dictationTranslationSpokenLanguage"

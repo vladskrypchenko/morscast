@@ -16,6 +16,7 @@ final class DictationModelStore {
     @ObservationIgnored private var idleRelease: DictationIdleRelease
     @ObservationIgnored private var downloadTask: Task<Void, Error>?
     @ObservationIgnored private var downloadID: UUID?
+    @ObservationIgnored private var liveStream: (id: UUID, model: DictationModel)?
     private let root: URL
     private let makeWorker: () throws -> DictationWorker
 
@@ -164,9 +165,87 @@ final class DictationModelStore {
         }
     }
 
+    /// Opens a live session, which holds the helper as `transcribing` until it finishes or is cancelled.
+    func beginStream(model: DictationModel, language: String?) async throws -> UUID {
+        try Task.checkCancellation()
+        guard !transcribing, removing != model else { throw Failure.busy }
+        guard model.streams, isInstalled(model) else { throw Failure.notInstalled }
+        releaseTask?.cancel()
+        releaseTask = nil
+        transcribing = true
+        if loadedModel != model { await release() }
+        let id = UUID()
+        liveStream = (id, model)
+        do {
+            try Task.checkCancellation()
+            let worker = try self.worker ?? makeWorker()
+            self.worker = worker
+            _ = try await worker.exchange(streamRequest(.open, model: model, language: language))
+            guard liveStream?.id == id else { throw CancellationError() }
+            loadedModel = model
+            return id
+        } catch {
+            if liveStream?.id == id { cancelStream(id) }
+            throw error
+        }
+    }
+
+    func pushStream(_ id: UUID, samples: [Float]) async throws -> DictationStreamUpdate {
+        let response = try await streamStep(id, kind: .push, samples: samples)
+        return DictationStreamUpdate(committed: response.text, tentative: response.tentative)
+    }
+
+    /// Ends the session and returns the words it had not committed yet.
+    func finishStream(_ id: UUID) async throws -> String {
+        let text = try await streamStep(id, kind: .finish).text
+        guard liveStream?.id == id else { throw CancellationError() }
+        liveStream = nil
+        transcribing = false
+        scheduleRelease()
+        return text
+    }
+
+    /// A step may be mid-pipe, so the helper is stopped rather than left out of sync.
+    func cancelStream(_ id: UUID) {
+        guard liveStream?.id == id else { return }
+        liveStream = nil
+        transcribing = false
+        let worker = self.worker
+        self.worker = nil
+        loadedModel = nil
+        worker?.terminate()
+        Task { await worker?.stop() }
+    }
+
+    private func streamStep(
+        _ id: UUID, kind: DictationWire.Request.Kind, samples: [Float] = []
+    ) async throws -> DictationWire.Response {
+        guard let live = liveStream, live.id == id, let worker else { throw CancellationError() }
+        do {
+            return try await worker.exchange(
+                streamRequest(kind, model: live.model, sampleCount: samples.count), samples: samples)
+        } catch {
+            cancelStream(id)
+            throw error
+        }
+    }
+
+    private func streamRequest(
+        _ kind: DictationWire.Request.Kind, model: DictationModel, sampleCount: Int = 0,
+        language: String? = nil
+    ) -> DictationWire.Request {
+        DictationWire.Request(
+            id: UUID(), model: model, directory: directory(for: model), sampleCount: sampleCount,
+            language: language, kind: kind)
+    }
+
     func release() async {
         releaseTask?.cancel()
         releaseTask = nil
+        if liveStream != nil {
+            liveStream = nil
+            transcribing = false
+        }
         let worker = self.worker
         self.worker = nil
         loadedModel = nil

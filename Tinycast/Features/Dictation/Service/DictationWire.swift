@@ -17,18 +17,22 @@ nonisolated enum DictationWire {
     static let maximumMessageBytes = 64_000
 
     struct Request: Codable, Sendable {
+        /// A whole recording, or one step of a live session: open it, push audio, finish it.
+        enum Kind: String, Codable, Sendable { case transcribe, open, push, finish }
         let id: UUID
         let model: DictationModel
         let directory: URL
         let sampleCount: Int
         let language: String?
+        var kind = Kind.transcribe
     }
 
     struct Response: Codable, Sendable {
-        enum Status: String, Codable { case ready, result, failed }
+        enum Status: String, Codable { case ready, update, result, failed }
         let id: UUID
         let status: Status
         var text = ""
+        var tentative = ""
     }
 
     static func read<Value: Decodable>(_ type: Value.Type, from handle: FileHandle) throws -> Value? {
