@@ -141,13 +141,14 @@ struct DictationTest {
                 + #"{"type":"partial","open":[\#(word("Сегодня"))],"tail":[\#(word("хорошая..."))]},"#
                 + #"{"type":"eou","at":3.1,"p":0.93},{"type":"language","lang":"ru"}]"#)
         check(pause.committed, "Привет, это")
-        check(pause.tentative, "Сегодня хорошая...")
+        check(pause.tentative ?? "<nil>", "Сегодня хорошая...")
         let twoSentences = parse(
             #"[{"type":"partial","open":[\#(word("stale"))],"tail":[]},"#
                 + #"{"type":"commit","words":[\#(word("One."))]},{"type":"commit","words":[\#(word("Two."))]}]"#)
         check(twoSentences.committed, "One. Two.")
-        check(twoSentences.tentative, "")
+        check(twoSentences.tentative ?? "<nil>", "")
         check(parse("[]").committed, "")
+        guard parse("[]").tentative == nil else { fatalError("A quiet step must leave the guess alone") }
         let joined = try? DictationStreamUpdate.fileText(
             Data(#"[{"text":"你","start":0,"end":0},{"text":"好","start":0,"end":0,"join":true},"#.utf8)
                 + Data(#"{"text":"ok","start":0,"end":0}]"#.utf8))

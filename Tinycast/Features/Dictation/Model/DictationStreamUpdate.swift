@@ -9,7 +9,8 @@ struct DictationStreamUpdate: Codable, Sendable, Equatable {
     }
 
     var committed = ""
-    var tentative = ""
+    /// Nil when the step said nothing new about the guess, which then stays as it was.
+    var tentative: String?
 
     /// tinyasr's event array: commits append in order, and the latest partial replaces the guess.
     static func parse(_ json: Data) throws -> DictationStreamUpdate {

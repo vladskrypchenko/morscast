@@ -336,6 +336,11 @@ struct DictationFieldTest {
         try await wait { !fixture.panel.state.preview.isEmpty }
         expect(fixture.models.streamLanguage == "ru", "The live session gets the pack's chosen language")
         expect(fixture.panel.state.preview == "Привет.| Пока", "The panel previews final words and the guess")
+        let pushes = fixture.models.pushes
+        fixture.capture.snapshotSamples = [Float](repeating: 0, count: 6_400)
+        try await wait { fixture.models.pushes > pushes }
+        try await Task.sleep(for: .milliseconds(50))
+        expect(fixture.panel.state.clears == 0, "A step with no new guess leaves the preview alone")
         if pastesLive {
             try await wait { editor.string == "Привет." }
         } else {
@@ -529,8 +534,11 @@ final class DictationModelStore {
         return UUID()
     }
 
+    var pushes = 0
+
     func pushStream(_ id: UUID, samples: [Float]) async throws -> DictationStreamUpdate {
-        streamUpdates.isEmpty ? DictationStreamUpdate() : streamUpdates.removeFirst()
+        pushes += 1
+        return streamUpdates.isEmpty ? DictationStreamUpdate() : streamUpdates.removeFirst()
     }
 
     func finishStream(_ id: UUID) async throws -> String {
@@ -555,8 +563,9 @@ final class DictationPanelController {
         var phase = Phase.listening
         var levels: [Float] = []
         var preview = ""
+        var clears = 0
         func appendPreview(final: String, tentative: String) {
-            guard !final.isEmpty || !tentative.isEmpty else { return }
+            guard !final.isEmpty || !tentative.isEmpty else { clears += 1; return }
             preview = final + "|" + tentative
         }
         func showTranslation(_ text: String) { translation = text }

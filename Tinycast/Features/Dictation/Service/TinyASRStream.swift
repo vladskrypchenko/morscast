@@ -110,9 +110,10 @@ final class TinyASRStream: DictationStream {
 
     private func apply(_ update: DictationStreamUpdate) {
         guard !isOver else { return }
+        guard !update.committed.isEmpty || update.tentative != nil else { return }
         let words = spaced(update.committed)
-        let guess = hasCommitted && !update.tentative.isEmpty ? " " + update.tentative : update.tentative
-        onPreview(words, guess)
+        let tentative = update.tentative ?? ""
+        onPreview(words, hasCommitted && !tentative.isEmpty ? " " + tentative : tentative)
         guard !words.isEmpty else { return }
         if finishing { pending += words } else { onWords(words) }
     }

@@ -74,9 +74,14 @@ private struct DictationPreviewLine: View {
                     .lineLimit(1)
                     .fixedSize()
                     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
-                        let trimmed = width < lineWidth - DictationPreview.trimJump
+                        let shrink = lineWidth - width
                         lineWidth = width
-                        settle(animated: !trimmed)
+                        // A slightly shorter revised guess holds still, so the line never rocks back.
+                        if shrink > DictationPreview.trimJump {
+                            settle(animated: false)
+                        } else if shrink <= 0 {
+                            settle(animated: true)
+                        }
                     }
                     .offset(x: offset)
             }

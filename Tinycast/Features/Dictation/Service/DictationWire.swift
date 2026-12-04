@@ -32,7 +32,7 @@ nonisolated enum DictationWire {
         let id: UUID
         let status: Status
         var text = ""
-        var tentative = ""
+        var tentative: String?
     }
 
     static func read<Value: Decodable>(_ type: Value.Type, from handle: FileHandle) throws -> Value? {

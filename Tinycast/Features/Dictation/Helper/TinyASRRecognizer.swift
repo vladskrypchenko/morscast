@@ -84,8 +84,8 @@ final class TinyASRRecognizer: DictationRecognizer {
     private func update(from events: UnsafePointer<CChar>?) throws -> DictationStreamUpdate {
         guard let events else { throw DictationInferenceError.incompatibleModel }
         var update = try DictationStreamUpdate.parse(Data(bytes: events, count: strlen(events)))
-        if update.tentative.count > Self.tentativeLimit {
-            update.tentative = String(update.tentative.suffix(Self.tentativeLimit))
+        if let guess = update.tentative, guess.count > Self.tentativeLimit {
+            update.tentative = String(guess.suffix(Self.tentativeLimit))
         }
         return update
     }
